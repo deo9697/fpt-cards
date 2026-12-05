@@ -57,7 +57,7 @@ export class DeckController {
     this.cardLevels = {}; this.cardFrames = {}; this.levelsRequest = null;
     this.searchExpanded = false; this.resultFilter = 'all'; this.resultPeek = -1; this.resultsScroll = 0; this.resultDrag = null;
     if (typeof document !== 'undefined') this.installResultDrag();
-    this.activeId = ''; this.previewId = ''; this.screen = 'gallery'; this.targetSection = 'main'; this.searchResults = []; this.searchQuery = ''; this.searchOpen = false; this.searchTimer = 0; this.importOpen = false; this.coverPickerOpen = false; this.printingPicker = null; this.busy = false; this.error = ''; this.loadInFlight = null;
+    this.activeId = ''; this.previewId = ''; this.screen = 'gallery'; this.targetSection = 'main'; this.searchResults = []; this.searchQuery = ''; this.searchOpen = false; this.searchTimer = 0; this.searchRevision = 0; this.importOpen = false; this.coverPickerOpen = false; this.printingPicker = null; this.busy = false; this.error = ''; this.loadInFlight = null;
     // Import/export OPTCGSim (P1.1) sono un flusso a parte dal generico YDK,
     // non lo riusano: formati e logiche di risoluzione troppo diversi.
     this.optcgImportOpen = false; this.optcgImportBusy = false; this.optcgImportResult = null;
@@ -895,6 +895,8 @@ export class DeckController {
     }
   }
   search(query) {
+    const revision = ++this.searchRevision;
+    const game = this.state.game;
     this.searchQuery = query;
     if (query.trim().length >= 3 && !this.searchOpen) {
       this.searchOpen = true;
@@ -909,7 +911,14 @@ export class DeckController {
     if (query.trim().length < 3) { this.searchResults = []; document.querySelector('[data-deck-catalog-filters]')?.replaceChildren(); this.renderSearchResultsList(); return; }
     box.innerHTML = '<p class="deck-search-hint"><span class="loading-spinner"></span> Ricerca…</p>';
     this.searchTimer = setTimeout(async () => {
-      this.searchResults = await this.searchCards(query, this.state.game);
+      const results = await this.searchCards(query, game);
+      // The response can arrive after a newer search, a close, or a game switch.
+      if (revision !== this.searchRevision || game !== this.state.game) return;
+      this.searchResults = results;
+      if (game === 'onepiece' && this.catalogExpansion !== 'all'
+          && !results.some(card => card.setCode === this.catalogExpansion)) {
+        this.catalogExpansion = 'all';
+      }
       this.renderSearchResultsList();
     }, 260);
   }
@@ -1091,7 +1100,7 @@ export class DeckController {
     }
     this.closeSearchState();
   }
-  closeSearchState() { this.searchOpen = false; this.searchExpanded = false; this.resultPeek = -1; this.resultsScroll = 0; this.searchQuery = ''; this.searchResults = []; this.catalogExpansion = 'all'; this.catalogColorsTouched = false; this.catalogColors = new Set(); clearTimeout(this.searchTimer); }
+  closeSearchState() { ++this.searchRevision; this.searchOpen = false; this.searchExpanded = false; this.resultPeek = -1; this.resultsScroll = 0; this.searchQuery = ''; this.searchResults = []; this.catalogExpansion = 'all'; this.catalogColorsTouched = false; this.catalogColors = new Set(); clearTimeout(this.searchTimer); }
   add(card, section = this.targetSection, quantity = 1) {
     const deck = this.active(); if (!deck || !card) return;
     // Yu-Gi-Oh!: Main ed Extra si decidono dal tipo, anche con la scheda Extra
